@@ -79,6 +79,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ca small{grid-column:2/4;font-size:12px;color:var(--mute);margin-top:-2px}
 [hidden]{display:none!important}
 .gz{background:#3a1a24;border:1px solid var(--rose);border-radius:16px;padding:12px 14px;margin-top:14px}.gz h3{font:600 16px 'Inter Tight',sans-serif;margin:0 0 6px;color:var(--rose)}.gz p{margin:6px 0;font-size:15px}.gz small{display:block;color:var(--mute);font-size:13px}
+.up details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px;margin-bottom:8px}.up summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;padding:12px 0;cursor:pointer;font-weight:500}.up summary em{font-style:normal;color:var(--mute);text-transform:none;white-space:nowrap}.up .mv{background:var(--bg)}
 .mv.pv{border-style:dashed;opacity:.85}.mv .pvl{display:inline-block;font-size:11px;color:#f2c46d;border:1px solid #f2c46d;border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:1px}
 .mv .ric{font-size:12px;color:var(--mute);margin-left:4px}
 .tg{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0 0;font-size:15px}.tg label{display:flex;align-items:center;gap:8px;min-height:40px}.tg input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--rose)}
@@ -159,6 +160,9 @@ summary{font:600 17px 'Inter Tight',sans-serif;padding:12px 0;cursor:pointer}
     <h2>Spesa media per categoria</h2>
     <p class="sub" id="casub"></p>
     <div id="cavg"></div>
+    <h2>In programma nei prossimi mesi</h2>
+    <p class="sub">Movimenti ricorrenti e previsti. Tocca un mese per vederli, tocca un movimento per correggerlo o confermarlo.</p>
+    <div class="up" id="up"></div>
     <h2>Obiettivi di risparmio</h2>
     <div id="goals"></div>
     <details class="goal" id="gnew"><summary style="cursor:pointer;font-weight:600">+ Nuovo obiettivo</summary>
@@ -363,7 +367,7 @@ function summary(){const now=today().slice(0,7),all=[...movs.values()].filter(m=
 function renderR(){
   $('#flt').innerHTML=[['','Tutti i conti'],...cfg.conti.map(c=>[c.id,c.nome])].map(([id,n])=>'<button data-a="'+esc(id)+'" class="'+(id===fAcc?'on':'')+'">'+esc(n)+'</button>').join('');
   const S=summ=summary();
-  if(!S){renderGoals();$('#kpis').innerHTML='';$('#cavg').innerHTML='<div class="empty">Nessun dato ancora. Tocca + per aggiungere un movimento, oppure apri Impostazioni e backup in fondo e importa il tuo file di backup.</div>';$('#ch').innerHTML='';return}
+  if(!S){renderGoals();renderUp();$('#kpis').innerHTML='';$('#cavg').innerHTML='<div class="empty">Nessun dato ancora. Tocca + per aggiungere un movimento, oppure apri Impostazioni e backup in fondo e importa il tuo file di backup.</div>';$('#ch').innerHTML='';return}
   const end=S.now+'-31',bal={};cfg.conti.forEach(c=>bal[c.id]=+c.saldo||0);movs.forEach(m=>{if(m.data<=today())cfg.conti.forEach(c=>bal[c.id]+=eff(m,c.id))});
   const shown=fAcc?cfg.conti.filter(c=>c.id===fAcc):cfg.conti,pat=shown.reduce((a,c)=>a+bal[c.id],0),t=+cfg.tetto||0,cu=S.tot[S.now].u,over=S.base.filter(m=>t&&S.tot[m].u>t).length;
   const lbl=S.closed.length?'su '+S.n+(S.n>1?' mesi chiusi':' mese chiuso'):'mese in corso';
@@ -381,7 +385,7 @@ function renderR(){
   const mx=Math.max(1,...S.cats.map(k=>Math.max(S.ct[k]/S.n,S.by[S.now][k]||0)));
   $('#casub').textContent='Media '+(S.closed.length?'dei mesi chiusi':'del mese in corso')+', con il segno bianco per quanto hai speso a '+mlabel(S.now).split(' ')[0]+' (spese programmate incluse).';
   const sg=cfg.soglie||{};$('#cavg').innerHTML=S.cats.map(k=>{const a=S.ct[k]/S.n,c=S.by[S.now][k]||0,sh=Math.round(S.ct[k]/S.base.reduce((x,m)=>x+S.tot[m].u,0)*100);
-    return'<div class="ca'+(sg[k]&&c>sg[k]?' ov':'')+'"><span>'+esc(k)+'</span><div class="bar"><i style="width:'+(a/mx*100)+'%;background:'+S.col(k)+'"></i>'+(S.closed.length?'<u style="left:calc('+Math.min(100,c/mx*100)+'% - 1px)"></u>':'')+'</div><em>'+esc(eur(a))+'</em><small>'+sh+'% del totale'+(S.closed.length?' · questo mese '+esc(eur(c)):'')+(sg[k]?' · soglia '+esc(eur(sg[k])):'')+'</small></div>'}).join('');renderGoals();
+    return'<div class="ca'+(sg[k]&&c>sg[k]?' ov':'')+'"><span>'+esc(k)+'</span><div class="bar"><i style="width:'+(a/mx*100)+'%;background:'+S.col(k)+'"></i>'+(S.closed.length?'<u style="left:calc('+Math.min(100,c/mx*100)+'% - 1px)"></u>':'')+'</div><em>'+esc(eur(a))+'</em><small>'+sh+'% del totale'+(S.closed.length?' · questo mese '+esc(eur(c)):'')+(sg[k]?' · soglia '+esc(eur(sg[k])):'')+'</small></div>'}).join('');renderGoals();renderUp();
 }
 function draw(){const S=summ,sv=$('#ch');if(!S||view!=='r')return;const W=sv.clientWidth,H=sv.clientHeight;if(!W)return;
   const t=+cfg.tetto||0,L=46,B=26,T=22,mx=Math.max(t,...S.months.map(m=>S.tot[m].u))*1.12||1,y=v=>T+(H-T-B)*(1-v/mx),sl=(W-L)/S.months.length,bw=Math.min(64,sl*.62);
@@ -437,6 +441,11 @@ function bolloWarn(){const t=today(),y=+t.slice(0,4),out=[];
 function renderGz(){const W=bolloWarn(),h=W.length?'<h3>Attenzione all\'imposta di bollo</h3>'+W.map(w=>'<p><b>'+esc(w.c.nome)+'</b>: giacenza media prevista '+esc(eur(w.avg))+' '+esc(w.lab)+'.'+
     (isFinite(w.need)?'<small>Per restare sotto 5.000 € sposta circa '+esc(eur(Math.ceil(w.need/10)*10))+' '+(w.started?'entro oggi':'prima del '+esc(new Date(w.start+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'})))+' (prima lo fai, meno devi spostare).</small>':'<small>Ormai non si riesce a scendere sotto la soglia in questo periodo.</small>')+'</p>').join('')+'<small>Calcolo sui movimenti registrati e previsti. Imposta: 34,20 € l\'anno, a rate trimestrali se l\'estratto conto è trimestrale.</small>':'';
   for(const id of ['#gz1','#gz2']){$(id).hidden=!W.length;$(id).innerHTML=h}}
+function renderUp(){const t=today(),now=t.slice(0,7),open=new Set([...document.querySelectorAll('#up details[open]')].map(d=>d.dataset.m));let h='';
+  for(let k=0;k<=6;k++){const ym=shift(now,k),L=[...movs.values()].filter(m=>m.data.slice(0,7)===ym&&m.data>t&&(m.ric||m.prev)).sort((a,b)=>a.data.localeCompare(b.data));if(!L.length)continue;
+    const u=L.filter(isSpesa).reduce((a,m)=>a+m.importo,0),e=L.filter(m=>m.tipo==='e').reduce((a,m)=>a+m.importo,0);
+    h+='<details data-m="'+ym+'"'+(open.has(ym)?' open':'')+'><summary><span>'+esc(k?mlabel(ym).replace(/^./,c=>c.toUpperCase()):'Resto di '+mlabel(ym).split(' ')[0])+'</span><em>'+L.length+' voci'+(u?' · −'+esc(eur(u)):'')+(e?' · +'+esc(eur(e)):'')+'</em></summary>'+L.map(m=>mvBtn(m,true)).join('')+'</details>'}
+  $('#up').innerHTML=h||'<div class="empty">Niente in programma. Apri un movimento (es. una bolletta) e spunta "Ripeti ogni mese": lo vedrai qui per i mesi successivi.</div>'}
 function renderGoals(){const G=cfg.obiettivi||[];
   $('#goals').innerHTML=G.map((g,i)=>{const sv=gSaved(g),pc=g.target?Math.min(100,sv/g.target*100):0,miss=Math.max(0,g.target-sv);let info=miss?'Mancano '+eur(miss):'Obiettivo raggiunto!';
     if(miss&&g.entro){const mn=(+g.entro.slice(0,4)-+today().slice(0,4))*12+(+g.entro.slice(5)-+today().slice(5,7))+1;info+=mn>0?' · '+eur(miss/mn)+' al mese per '+mn+(mn>1?' mesi':' mese'):' · scadenza passata'}
@@ -512,7 +521,7 @@ $('#fstop').onclick=async()=>{const m=edit,r=(cfg.ric||[]).find(x=>x.id===m.ric)
   let n=0;for(const x of [...movs.values()])if(x.ric===r.id&&x.data.slice(0,7)>r.a&&(x.prev||x.data>today())){movs.delete(x.id);n++}
   await putCfg();toast('Non si ripete più dopo '+mlabel(r.a)+(n?' · tolti '+n+' mesi futuri':''),null,4000)};
 $('#fdel').onclick=async()=>{const id=edit.id;if(edit.ric){const r=(cfg.ric||[]).find(x=>x.id===edit.ric);if(r){r.skip=[...(r.skip||[]),edit.data.slice(0,7)]}}closeSheet();const m=await delMov(id);toast('Movimento eliminato',()=>putMov(m))};
-$('#list').onclick=$('#conf').onclick=e=>{const b=e.target.closest('.mv');if(b)openSheet(movs.get(b.dataset.id))};
+$('#list').onclick=$('#conf').onclick=$('#up').onclick=e=>{const b=e.target.closest('.mv');if(b)openSheet(movs.get(b.dataset.id))};
 $('#q').oninput=()=>render();
 $('#prev').onclick=()=>{cur=shift(cur,-1);render()};$('#next').onclick=()=>{cur=shift(cur,1);render()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
@@ -583,7 +592,7 @@ syncRic();
 setView('r');
 function status(){let b='';try{b=localStorage.getItem('mieiConti.backup')||''}catch(e){}
   const days=b?Math.floor((new Date(today())-new Date(b))/864e5):null,el=$('#status');
-  el.textContent='Dati salvati solo su questo telefono · '+(b?'ultimo backup '+new Date(b+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}):'nessun backup ancora');
+  el.textContent='Versione 9 dic · Dati salvati solo su questo telefono · '+(b?'ultimo backup '+new Date(b+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}):'nessun backup ancora');
   el.style.color=(days===null&&movs.size)||days>30?'var(--rose)':''}
 status();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
