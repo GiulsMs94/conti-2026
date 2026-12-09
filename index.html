@@ -159,6 +159,7 @@ summary{font:600 17px 'Inter Tight',sans-serif;padding:12px 0;cursor:pointer}
   <div class="accts" id="accts"></div>
   <div class="tot"><span>Totale sui conti a fine mese</span><b id="tot"></b></div>
   <section class="bb" id="bb"></section>
+  <section class="bb" id="sp"></section>
   <h2>Movimenti</h2>
   <div id="list"></div>
   <h2>Uscite per categoria</h2>
@@ -175,6 +176,9 @@ summary{font:600 17px 'Inter Tight',sans-serif;padding:12px 0;cursor:pointer}
       <textarea id="catu" rows="3"></textarea>
       <h3>Categorie entrate</h3>
       <textarea id="cate" rows="2"></textarea>
+      <h3>Satispay: rendimento salvadanaio</h3>
+      <div class="row"><label class="f">Conto<select id="spc"></select></label><label class="f">Rendimento lordo annuo %<input id="spi" inputmode="decimal"></label></div>
+      <label class="f">Tasse sul guadagno %<input id="spt" inputmode="decimal"></label>
       <h3>BBVA: cashback e interessi</h3>
       <div class="row"><label class="f">Conto<select id="bbc"></select></label><label class="f">Cashback %<input id="bbcb" inputmode="decimal"></label></div>
       <div class="row"><label class="f">Interessi lordi annui %<input id="bbi" inputmode="decimal"></label><label class="f">Ritenuta %<input id="bbt" inputmode="decimal"></label></div>
@@ -221,6 +225,8 @@ const DEF={conti:[{id:'intesa',nome:'Intesa',saldo:0},{id:'satispay',nome:'Satis
   catE:['NASPI','Stipendio','Rimborso','Interessi','Cashback','Altro']};
 const BDEF={conto:'bbva',cb:3,int:3,tax:26,max:0,excl:['Mutuo e prestiti','Assicurazione']};
 const bcfg=()=>({...BDEF,...(cfg.bbva||{})});
+const SDEF={conto:'satispay',int:2.62,tax:26};const scfg=()=>({...SDEF,...(cfg.satis||{})});
+const isYield=id=>/^(bbva-|satispay-|mov-satispay-)/.test(String(id));
 let cfg=JSON.parse(JSON.stringify(DEF)),movs=new Map(),db=null,dls=null,mode='local',cur=today().slice(0,7),edit=null,ft='u',fcat='',undo=null;
 const LS='mieiConti.v1';
 const loadLocal=()=>{try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j){cfg={...DEF,...j.cfg};movs=new Map((j.movs||[]).map(m=>[m.id,m]))}}catch(e){}};
@@ -250,14 +256,14 @@ function render(){
   $('#list').innerHTML=h||'<div class="empty">Nessun movimento a '+esc(mlabel(cur))+'. Tocca + per aggiungerne uno.</div>';
   const bc={};inM.filter(m=>m.tipo==='u').forEach(m=>{const k=m.categoria||'Altro';bc[k]=(bc[k]||0)+m.importo});
   const cs=Object.entries(bc).sort((a,b)=>b[1]-a[1]),mx=cs.length?cs[0][1]:1;
-  renderBB();renderR();
+  renderBB();renderSP();renderR();
   $('#cats').innerHTML=cs.map(([k,v])=>'<div class="cat"><span>'+esc(k)+'</span><div class="bar"><i style="width:'+(v/mx*100)+'%"></i></div><em>'+esc(eur(v))+'</em></div>').join('')||'<div class="empty">Ancora nessuna uscita.</div>';
 }
 const eff=(m,a)=>m.tipo==='e'?(m.conto===a?m.importo:0):m.tipo==='u'?(m.conto===a?-m.importo:0):(m.conto===a?-m.importo:0)+(m.verso===a?m.importo:0);
 const r2=n=>Math.round(n*100)/100;
 function bbvaEst(ym){const b=bcfg(),a=b.conto,y=+ym.slice(0,4),mo=+ym.slice(5),days=new Date(y,mo,0).getDate(),first=ym+'-01';
   const c=cfg.conti.find(x=>x.id===a);let bal=c?+c.saldo||0:0;const dl={};
-  for(const m of movs.values()){if(String(m.id).startsWith('bbva-'))continue;const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
+  for(const m of movs.values()){if(isYield(m.id))continue;const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
   let sum=0;for(let d=1;d<=days;d++){bal+=dl[d]||0;sum+=bal}const avg=sum/days;
   const elig=[...movs.values()].filter(m=>m.tipo==='u'&&m.conto===a&&m.data.slice(0,7)===ym&&!b.excl.includes(m.categoria)).reduce((s,m)=>s+m.importo,0);
   let cb=elig*b.cb/100;if(b.max>0)cb=Math.min(cb,b.max);
@@ -273,6 +279,20 @@ function renderBB(){const b=bcfg(),e=bbvaEst(cur),n=accName(e.a),rc=movs.get('bb
     if(e.cb>0)await putMov({id:'bbva-cb-'+cur,tipo:'e',importo:e.cb,conto:e.a,categoria:'Cashback',data:e.last,nota:'Cashback '+b.cb+'% (stima)',ts:t});
     if(e.int>0)await putMov({id:'bbva-int-'+cur,tipo:'e',importo:e.int,conto:e.a,categoria:'Interessi',data:e.last,nota:'Interessi netti su giacenza (stima)',ts:t+1});
     toast('Registrate a fine mese su '+n)}}
+function avgBal(a,ym){const y=+ym.slice(0,4),mo=+ym.slice(5),days=new Date(y,mo,0).getDate(),first=ym+'-01';
+  const c=cfg.conti.find(x=>x.id===a);let bal=c?+c.saldo||0:0;const dl={};
+  for(const m of movs.values()){const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym&&!isYield(m.id)){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
+  let sum=0;for(let d=1;d<=days;d++){bal+=dl[d]||0;sum+=bal}return{avg:sum/days,days,last:ym+'-'+p2(days)}}
+function renderSP(){const b=scfg(),a=b.conto,n=accName(a),g=avgBal(a,cur),gross=r2(g.avg*b.int/100*g.days/365),net=r2(gross*(1-b.tax/100));
+  const reg=movs.get('satispay-int-'+cur)||movs.get('mov-satispay-'+cur);
+  const st=reg?(Math.abs(reg.importo-net)<0.005?' · registrato ✓':' · registrato '+eur(reg.importo)):'';
+  $('#sp').innerHTML='<h3>'+esc(n)+' a '+esc(mlabel(cur))+' · stima</h3>'+
+   '<div class="r"><span>Rendimento netto<small>'+esc(String(b.int).replace('.',','))+'% lordo su giacenza media di '+esc(eur(g.avg))+', meno '+esc(String(b.tax))+'%'+esc(st)+'</small></span><b>+'+esc(eur(net))+'</b></div>'+
+   '<div class="acts"><button class="btn sec" id="spreg" style="flex:1">'+(reg?'Aggiorna il rendimento registrato':'Registra come entrata del mese')+'</button></div>'+
+   '<p class="note">Satispay non eroga gli interessi: il salvadanaio cresce un po\' ogni giorno e le tasse si pagano solo quando ritiri. Qui li registri una volta al mese, a fine mese.</p>';
+  $('#spreg').onclick=async()=>{const old=movs.get('mov-satispay-'+cur);if(old)await delMov(old.id);
+    if(net>0)await putMov({id:'satispay-int-'+cur,tipo:'e',importo:net,conto:a,categoria:'Interessi',data:g.last,nota:'Rendimento netto salvadanaio (stima)',ts:Date.now()});
+    toast('Registrato a fine mese su '+n)}}
 const PAL=['#ff8fa3','#9fe3c4','#f2c46d','#7cc4f5','#c9a7f0','#ff9f6e'],OTH='#6b5675';
 let view='r',summ=null,fAcc='';const ONE=['Liquidazione'],ACOL=['#7cc4f5','#ff8fa3','#9fe3c4','#f2c46d','#c9a7f0'];
 function summary(){const now=today().slice(0,7),all=[...movs.values()].filter(m=>m.data&&m.data.slice(0,7)<=now&&(!fAcc||m.conto===fAcc||m.verso===fAcc));
@@ -348,6 +368,7 @@ function renderSet(){
   $('#cset').innerHTML=cfg.conti.map((c,i)=>'<div class="row"><input data-cn="'+i+'" value="'+esc(c.nome)+'" aria-label="Nome conto"><input data-cs="'+i+'" inputmode="decimal" value="'+esc(String(c.saldo).replace('.',','))+'" aria-label="Saldo di partenza"></div>').join('');
   $('#tetto').value=String(cfg.tetto).replace('.',',');$('#catu').value=cfg.catU.join(', ');$('#cate').value=cfg.catE.join(', ');
   const b=bcfg();$('#bbc').innerHTML=cfg.conti.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>').join('');$('#bbc').value=b.conto;
+  const sc=scfg();$('#spc').innerHTML=$('#bbc').innerHTML;$('#spc').value=sc.conto;$('#spi').value=String(sc.int).replace('.',',');$('#spt').value=String(sc.tax).replace('.',',');
   const f=v=>String(v).replace('.',',');$('#bbcb').value=f(b.cb);$('#bbi').value=f(b.int);$('#bbt').value=f(b.tax);$('#bbmax').value=f(b.max);
   $('#bbx').innerHTML=cfg.catU.map(c=>'<label><input type="checkbox" value="'+esc(c)+'"'+(b.excl.includes(c)?' checked':'')+'>'+esc(c)+'</label>').join('');
 }
@@ -388,6 +409,7 @@ $('#savecfg').onclick=()=>{cfg.conti=cfg.conti.map((c,i)=>({...c,nome:$('[data-c
   cfg.tetto=num($('#tetto').value)||0;const sp=v=>v.split(',').map(s=>s.trim()).filter(Boolean);
   cfg.catU=sp($('#catu').value);cfg.catE=sp($('#cate').value);if(!cfg.catU.length)cfg.catU=['Altro'];if(!cfg.catE.length)cfg.catE=['Altro'];
   const nz=(v,d)=>{const n=num(v);return isNaN(n)?d:n};
+  cfg.satis={conto:$('#spc').value||'satispay',int:nz($('#spi').value,2.62),tax:nz($('#spt').value,26)};
   cfg.bbva={conto:$('#bbc').value||'bbva',cb:nz($('#bbcb').value,3),int:nz($('#bbi').value,3),tax:nz($('#bbt').value,26),max:nz($('#bbmax').value,0),excl:[...document.querySelectorAll('#bbx input:checked')].map(i=>i.value)};
   putCfg();toast('Impostazioni salvate')};
 // ---- backup
