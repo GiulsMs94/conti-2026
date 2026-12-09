@@ -263,25 +263,25 @@ const eff=(m,a)=>m.tipo==='e'?(m.conto===a?m.importo:0):m.tipo==='u'?(m.conto===
 const r2=n=>Math.round(n*100)/100;
 function bbvaEst(ym){const b=bcfg(),a=b.conto,y=+ym.slice(0,4),mo=+ym.slice(5),days=new Date(y,mo,0).getDate(),first=ym+'-01';
   const c=cfg.conti.find(x=>x.id===a);let bal=c?+c.saldo||0:0;const dl={};
-  for(const m of movs.values()){if(isYield(m.id))continue;const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
+  const own=['bbva-cb-'+ym,'bbva-int-'+ym];for(const m of movs.values()){if(own.includes(m.id))continue;const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
   let sum=0;for(let d=1;d<=days;d++){bal+=dl[d]||0;sum+=bal}const avg=sum/days;
   const elig=[...movs.values()].filter(m=>m.tipo==='u'&&m.conto===a&&m.data.slice(0,7)===ym&&!b.excl.includes(m.categoria)).reduce((s,m)=>s+m.importo,0);
   let cb=elig*b.cb/100;if(b.max>0)cb=Math.min(cb,b.max);
-  return{a,days,avg:r2(avg),elig:r2(elig),cb:r2(cb),gross:r2(avg*b.int/100*days/365),int:r2(avg*b.int/100*days/365*(1-b.tax/100)),last:ym+'-'+p2(days)}}
-function renderBB(){const b=bcfg(),e=bbvaEst(cur),n=accName(e.a),rc=movs.get('bbva-cb-'+cur),ri=movs.get('bbva-int-'+cur);
+  return{a,days,avg:r2(avg),elig:r2(elig),cb:r2(cb),gross:r2(avg*b.int/100*days/365),int:r2(avg*b.int/100*days/365*(1-b.tax/100)),last:ym+'-'+p2(days),pay:shift(ym,1)+'-03'}}
+function renderBB(){const b=bcfg(),e=bbvaEst(cur),n=accName(e.a),rc=movs.get('bbva-cb-'+cur),ri0=movs.get('bbva-int-'+cur),man=ri0?null:[...movs.values()].find(m=>m.tipo==='e'&&m.conto===e.a&&m.categoria==='Interessi'&&m.data===e.pay&&!isYield(m.id)),ri=ri0||man;
   const st=(x,v)=>x?(Math.abs(x.importo-v)<0.005?' · registrato ✓':' · registrato '+eur(x.importo)):'';
   $('#bb').innerHTML='<h3>'+esc(n)+' a '+esc(mlabel(cur))+' · stima</h3>'+
    '<div class="r"><span>Cashback '+esc(String(b.cb).replace('.',','))+'%<small>su '+esc(eur(e.elig))+' di acquisti idonei'+esc(st(rc,e.cb))+'</small></span><b>+'+esc(eur(e.cb))+'</b></div>'+
-   '<div class="r"><span>Interessi netti<small>'+esc(String(b.int).replace('.',','))+'% lordo su giacenza media di '+esc(eur(e.avg))+', meno '+esc(String(b.tax))+'%'+esc(st(ri,e.int))+'</small></span><b>+'+esc(eur(e.int))+'</b></div>'+
+   '<div class="r"><span>Interessi netti<small>'+esc(String(b.int).replace('.',','))+'% lordo su giacenza media di '+esc(eur(e.avg))+', meno '+esc(String(b.tax))+'% · accredito il '+esc(new Date(e.pay+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}))+esc(st(ri,e.int))+'</small></span><b>+'+esc(eur(e.int))+'</b></div>'+
    '<div class="acts"><button class="btn sec" id="bbreg" style="flex:1">'+(rc||ri?'Aggiorna le entrate registrate':'Registra come entrate del mese')+'</button></div>'+
-   '<p class="note">La giacenza media conta anche i movimenti già segnati per i prossimi giorni. Esclusi dal cashback: '+esc(b.excl.join(', ')||'nessuna categoria')+'.</p>';
+   '<p class="note">Il cashback va a fine mese; gli interessi il 3 del mese dopo. Se li hai già inseriti a mano quel giorno, l\'app li riconosce e non li duplica. La giacenza media conta anche i movimenti già segnati per i prossimi giorni. Esclusi dal cashback: '+esc(b.excl.join(', ')||'nessuna categoria')+'.</p>';
   $('#bbreg').onclick=async()=>{const t=Date.now();
     if(e.cb>0)await putMov({id:'bbva-cb-'+cur,tipo:'e',importo:e.cb,conto:e.a,categoria:'Cashback',data:e.last,nota:'Cashback '+b.cb+'% (stima)',ts:t});
-    if(e.int>0)await putMov({id:'bbva-int-'+cur,tipo:'e',importo:e.int,conto:e.a,categoria:'Interessi',data:e.last,nota:'Interessi netti su giacenza (stima)',ts:t+1});
-    toast('Registrate a fine mese su '+n)}}
+    if(e.int>0&&!man)await putMov({id:'bbva-int-'+cur,tipo:'e',importo:e.int,conto:e.a,categoria:'Interessi',data:e.pay,nota:'Interessi netti giacenza '+mlabel(cur)+' (stima)',ts:t+1});
+    toast('Registrate su '+n+(man?' (interessi già inseriti a mano)':''))}}
 function avgBal(a,ym){const y=+ym.slice(0,4),mo=+ym.slice(5),days=new Date(y,mo,0).getDate(),first=ym+'-01';
   const c=cfg.conti.find(x=>x.id===a);let bal=c?+c.saldo||0:0;const dl={};
-  for(const m of movs.values()){const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym&&!isYield(m.id)){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
+  for(const m of movs.values()){const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym&&m.id!=='satispay-int-'+ym&&m.id!=='mov-satispay-'+ym){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
   let sum=0;for(let d=1;d<=days;d++){bal+=dl[d]||0;sum+=bal}return{avg:sum/days,days,last:ym+'-'+p2(days)}}
 function renderSP(){const b=scfg(),a=b.conto,n=accName(a),g=avgBal(a,cur),gross=r2(g.avg*b.int/100*g.days/365),net=r2(gross*(1-b.tax/100));
   const reg=movs.get('satispay-int-'+cur)||movs.get('mov-satispay-'+cur);
@@ -454,7 +454,9 @@ $('#impbtn').onclick=async()=>{if(!pending)return;const list=pending;pending=nul
   for(const m of list){movs.set(m.id,m);if(db){try{await db.collection('movs').doc(m.id).set(m)}catch(e){}}n++;$('#impmsg').textContent='Importati '+n+' di '+list.length+'…'}
   saveLocal();render();status();$('#imp').value='';$('#impmsg').textContent='Fatto: '+n+' movimenti importati.'};
 // ---- avvio
-loadLocal();setView('r');
+loadLocal();
+{let ch=0;for(const m of movs.values()){const k=/^bbva-int-(\d{4}-\d{2})$/.exec(m.id);if(k&&m.data.slice(0,7)===k[1]){m.data=shift(k[1],1)+'-03';ch=1}}if(ch)saveLocal()}
+setView('r');
 function status(){let b='';try{b=localStorage.getItem('mieiConti.backup')||''}catch(e){}
   const days=b?Math.floor((new Date(today())-new Date(b))/864e5):null,el=$('#status');
   el.textContent='Dati salvati solo su questo telefono · '+(b?'ultimo backup '+new Date(b+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}):'nessun backup ancora');
