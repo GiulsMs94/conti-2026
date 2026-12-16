@@ -45,14 +45,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .acc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .acc span{display:block;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acc b{font:500 17px 'Inter Tight',sans-serif;white-space:nowrap}
-.tot{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:-8px}
+.tot{display:flex;flex-wrap:wrap;gap:0 8px;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:-8px}
 .tot b{color:var(--ink);font-weight:600}
 
 .bb{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:18px}
 .bb h3{font:600 16px 'Inter Tight',sans-serif;margin:0 0 8px}
 .bb .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
 .bb .r:first-of-type{border-top:0}
-.bb .r b{font:500 17px 'Inter Tight',sans-serif;color:var(--mint);white-space:nowrap}
+.bb .r>span{flex:1;min-width:0}.bb .r b{font:500 17px 'Inter Tight',sans-serif;color:var(--mint);white-space:nowrap}
 .bb .r span small{display:block;font-size:13px;color:var(--mute)}
 .bb .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 .ck{display:flex;flex-wrap:wrap;gap:6px}.ck label{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 12px;min-height:40px;font-size:15px}.ck input{width:auto;min-height:0;margin:0}
@@ -183,7 +183,7 @@ summary{font:600 17px 'Inter Tight',sans-serif;padding:12px 0;cursor:pointer}
     <div class="mrow"><span id="left"></span><span id="ent"></span></div>
   </section>
   <div class="accts" id="accts"></div>
-  <div class="tot"><span>Totale sui conti a fine mese</span><b id="tot"></b></div>
+  <div class="tot"><span>Totale sui conti a fine mese, interessi stimati inclusi</span><b id="tot"></b></div>
   <div class="tot" id="totacc" hidden style="margin-top:4px"></div>
   <section class="bb" id="bb"></section>
   <section class="bb" id="sp"></section>
@@ -303,8 +303,10 @@ function render(){
   const end=cur+'-31',bal={};cfg.conti.forEach(c=>bal[c.id]=s0(c,end));
   all.filter(m=>m.data<=end&&!isAcc(m)).forEach(m=>{if(m.tipo==='e')bal[m.conto]=(bal[m.conto]||0)+m.importo;else if(m.tipo==='u')bal[m.conto]=(bal[m.conto]||0)-m.importo;else{bal[m.conto]=(bal[m.conto]||0)-m.importo;bal[m.verso]=(bal[m.verso]||0)+m.importo}});
   const isNow=cur===today().slice(0,7),bt={};if(isNow){cfg.conti.forEach(c=>bt[c.id]=s0(c,today()));all.forEach(m=>{if(m.data<=today())cfg.conti.forEach(c=>bt[c.id]+=eff(m,c.id))})}
-  $('#accts').innerHTML=cfg.conti.map(c=>'<div class="acc"><span>'+esc(c.nome)+(isNow?' · oggi':' · fine mese')+'</span><b>'+esc(eur(isNow?bt[c.id]:(bal[c.id]||0)))+'</b>'+(isNow&&Math.abs(bt[c.id]-(bal[c.id]||0))>=0.005?'<span>fine mese '+esc(eur(bal[c.id]||0))+'</span>':'')+'</div>').join('');
-  const totc=cfg.conti.reduce((a,c)=>a+(bal[c.id]||0),0),acc=(cfg.obiettivi||[]).reduce((a,g)=>a+gSaved(g),0);
+  const accr={};cfg.conti.forEach(c=>accr[c.id]=accrued(c,cur));const yAcc=c=>c.id===bcfg().conto||c.id===scfg().conto||+c.int>0;
+  $('#accts').innerHTML=cfg.conti.map(c=>{const fm=(bal[c.id]||0)+accr[c.id],sub=yAcc(c)?'fine mese '+eur(fm)+' · interessi stimati inclusi':(isNow&&Math.abs(bt[c.id]-fm)>=0.005?'fine mese '+eur(fm):'');
+    return'<div class="acc"><span>'+esc(c.nome)+(isNow?' · oggi':' · fine mese')+'</span><b>'+esc(eur(isNow?bt[c.id]:fm))+'</b>'+(sub&&(isNow||yAcc(c))?'<span>'+esc(isNow?sub:'interessi stimati inclusi')+'</span>':'')+'</div>'}).join('');
+  const totc=cfg.conti.reduce((a,c)=>a+(bal[c.id]||0)+accr[c.id],0),acc=(cfg.obiettivi||[]).reduce((a,g)=>a+gSaved(g),0);
   $('#tot').textContent=eur(totc);$('#totacc').hidden=!acc;$('#totacc').innerHTML='<span>di cui accantonati per obiettivi</span><b>'+esc(eur(acc))+' · liberi '+esc(eur(totc-acc))+'</b>';
   inM.sort((a,b)=>b.data.localeCompare(a.data)||(b.ts||0)-(a.ts||0));
   let h='',last='';
@@ -325,6 +327,12 @@ function render(){
 }
 const eff=(m,a)=>isAcc(m)?0:m.tipo==='e'?(m.conto===a?m.importo:0):m.tipo==='u'?(m.conto===a?-m.importo:0):(m.conto===a?-m.importo:0)+(m.verso===a?m.importo:0);
 const r2=n=>Math.round(n*100)/100;
+function accrued(c,ym){const inM=x=>x&&x.data.slice(0,7)===ym,last=dayIn(ym,31);let t=0;
+  if(c.dal&&ym<c.dal.slice(0,7))return 0;
+  if(c.id===bcfg().conto){const e=bbvaEst(ym);if(!inM(movs.get('bbva-cb-'+ym)))t+=e.cb;if(!inM(movs.get('bbva-int-'+ym)))t+=e.int}
+  else if(c.id===scfg().conto){const b=scfg(),reg=movs.get('satispay-int-'+ym)||movs.get('mov-satispay-'+ym);if(!inM(reg)){const g=avgBal(c.id,ym);t+=r2(g.avg*b.int/100*g.days/365*(1-b.tax/100))}}
+  else if(+c.int>0&&!inM(movs.get('int-'+c.id+'-'+ym)))t+=yEst(c,ym).net;
+  return r2(t)}
 function bbvaEst(ym){const b=bcfg(),a=b.conto,y=+ym.slice(0,4),mo=+ym.slice(5),days=new Date(y,mo,0).getDate(),first=ym+'-01';
   const c=cfg.conti.find(x=>x.id===a);let bal=s0(c,first);const dl={},dd=dalDay(c,first,ym);if(dd)dl[dd]=(+c.saldo||0);
   const own=['bbva-cb-'+ym,'bbva-int-'+ym];for(const m of movs.values()){if(own.includes(m.id))continue;const e=eff(m,a);if(!e)continue;if(m.data<first)bal+=e;else if(m.data.slice(0,7)===ym){const d=+m.data.slice(8);dl[d]=(dl[d]||0)+e}}
@@ -334,7 +342,7 @@ function bbvaEst(ym){const b=bcfg(),a=b.conto,y=+ym.slice(0,4),mo=+ym.slice(5),d
   return{a,days,avg:r2(avg),elig:r2(elig),cb:r2(cb),gross:r2(avg*b.int/100*days/365),int:r2(avg*b.int/100*days/365*(1-b.tax/100)),last:ym+'-'+p2(days),pay:shift(ym,1)+'-03'}}
 function renderBB(){const b=bcfg(),e=bbvaEst(cur),n=accName(e.a),rc=movs.get('bbva-cb-'+cur),ri0=movs.get('bbva-int-'+cur),man=ri0?null:[...movs.values()].find(m=>m.tipo==='e'&&m.conto===e.a&&m.categoria==='Interessi'&&m.data===e.pay&&!isYield(m.id)),ri=ri0||man;
   const st=(x,v)=>x?(Math.abs(x.importo-v)<0.005?' · registrato ✓':' · registrato '+eur(x.importo)):'';
-  $('#bb').innerHTML='<h3>'+esc(n)+' a '+esc(mlabel(cur))+' · stima</h3>'+
+  $('#bb').innerHTML='<h3>'+esc(n)+' · '+esc(mlabel(cur))+'</h3>'+
    '<div class="r"><span>Cashback previsto '+esc(String(b.cb).replace('.',','))+'%<small>su '+esc(eur(e.elig))+' di acquisti idonei'+esc(st(rc,e.cb))+'</small></span><b>+'+esc(eur(e.cb))+'</b></div>'+
    '<div class="r"><span>Interessi netti previsti<small>'+esc(String(b.int).replace('.',','))+'% lordo su giacenza media di '+esc(eur(e.avg))+', meno '+esc(String(b.tax))+'% · accredito il '+esc(new Date(e.pay+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}))+esc(st(ri,e.int))+'</small></span><b>+'+esc(eur(e.int))+'</b></div>'+
    '<div class="acts"><button class="btn sec" id="bbreg" style="flex:1">'+(rc||ri?'Aggiorna le entrate registrate':'Registra come entrate del mese')+'</button></div>'+
@@ -621,7 +629,7 @@ syncRic();
 setView('r');
 function status(){let b='';try{b=localStorage.getItem('mieiConti.backup')||''}catch(e){}
   const days=b?Math.floor((new Date(today())-new Date(b))/864e5):null,el=$('#status');
-  el.textContent='Versione 16 dic (2) · Dati salvati solo su questo telefono · '+(b?'ultimo backup '+new Date(b+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}):'nessun backup ancora');
+  el.textContent='Versione 16 dic (3) · Dati salvati solo su questo telefono · '+(b?'ultimo backup '+new Date(b+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}):'nessun backup ancora');
   el.style.color=(days===null&&movs.size)||days>30?'var(--rose)':''}
 status();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
